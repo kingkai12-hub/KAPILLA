@@ -648,7 +648,7 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-40 bg-slate-900/60 md:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
@@ -680,7 +680,7 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
       >
         <div className="flex flex-col h-full">
           {/* Sidebar Header */}
-          <div className="h-28 flex items-center px-6 border-b border-white/40 dark:border-navy-800/60">
+          <div className="h-28 flex items-center px-6 border-b border-navy-100 dark:border-navy-800/60">
             <Link href="/" className="flex items-center hover:opacity-80 transition-opacity">
               <Image
                 src="/logo.png"
@@ -734,8 +734,8 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
                             className={cn(
                               'flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group relative',
                               isActive
-                                ? 'bg-white/80 text-navy-900 shadow-soft-lg dark:bg-navy-800 dark:text-white'
-                                : 'text-navy-600 hover:bg-white/60 hover:text-navy-900 dark:text-navy-300 dark:hover:bg-navy-800/60 dark:hover:text-white'
+                                ? 'bg-navy-50 text-navy-900 shadow-soft-lg dark:bg-navy-800 dark:text-white'
+                                : 'text-navy-600 hover:bg-navy-50 hover:text-navy-900 dark:text-navy-300 dark:hover:bg-navy-800/60 dark:hover:text-white'
                             )}
                           >
                             {isActive && (
@@ -773,7 +773,7 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
           </nav>
 
           {/* Sidebar Footer */}
-          <div className="p-4 border-t border-white/40 dark:border-navy-800/60 mt-auto">
+          <div className="p-4 border-t border-navy-100 dark:border-navy-800/60 mt-auto">
             <button
               onClick={handleLogout}
               className="flex items-center justify-center w-full px-4 py-2.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/20 rounded-xl transition-all duration-200"

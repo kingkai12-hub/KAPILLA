@@ -254,15 +254,12 @@ a {
       inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
-  /* Heaviest blur, reserved for the main navigation menu (sidebar) */
+  /* Solid panel for the main navigation menu (sidebar). The frosted blur was
+     dropped so the open menu never shows a smeared page behind it. */
   .glass-menu {
-    background: rgba(255, 255, 255, 0.5);
-    backdrop-filter: blur(64px) saturate(220%);
-    -webkit-backdrop-filter: blur(64px) saturate(220%);
-    border: 1px solid rgba(255, 255, 255, 0.65);
-    box-shadow:
-      0 12px 48px rgba(11, 31, 58, 0.18),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    background: #ffffff;
+    border: 1px solid rgba(11, 31, 58, 0.08);
+    box-shadow: 0 12px 48px rgba(11, 31, 58, 0.18);
     /* Native app: keep the menu clear of the status / navigation bars. */
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -412,9 +409,9 @@ a {
       inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
-  /* Sidebar keeps a lower opacity in dark mode so the heavy blur shows through */
+  /* Solid sidebar in dark mode too — the frosted blur is gone. */
   .dark .glass-menu {
-    background: rgba(11, 31, 58, 0.5);
+    background: #0b1f3a;
   }
 }
 
