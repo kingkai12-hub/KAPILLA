@@ -14,7 +14,7 @@
  * asked to update to itself forever.
  */
 export const APP_RELEASE = {
-  requiredVersion: '1.0.3',
+  requiredVersion: '1.0.4',
   downloadPath: '/download',
 } as const;
 
