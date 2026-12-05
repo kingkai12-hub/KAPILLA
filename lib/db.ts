@@ -47,7 +47,9 @@ try {
     findFirst: noop,
     create: noopObj,
     update: noopObj,
+    updateMany: noopObj,
     delete: noopObj,
+    deleteMany: noopObj,
     count: () => Promise.resolve(0),
     upsert: noopObj,
   };
@@ -77,6 +79,7 @@ try {
     advertisement: { ...mockModel },
     tender: { ...mockModel },
     tenderCategory: { ...mockModel },
+    deviceCredential: { ...mockModel },
   };
 }
 

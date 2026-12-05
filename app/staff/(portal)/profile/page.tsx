@@ -1,8 +1,18 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Camera, Save, Lock } from 'lucide-react';
+import { User, Mail, Camera, Save, Lock, Fingerprint } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { isNativeShell } from '@/lib/native-file';
+import {
+  checkBiometricAvailability,
+  authenticateBiometric,
+  getStoredDeviceToken,
+  hasStoredDeviceToken,
+  storeDeviceToken,
+  clearDeviceToken,
+  type BiometricAvailability,
+} from '@/lib/biometric';
 
 type StaffProfile = {
   id: string;
@@ -28,6 +38,14 @@ export default function ProfilePage() {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [image, setImage] = useState(''); // Base64 string
 
+  // Biometric sign-in (Android app only)
+  const [bioAvailable, setBioAvailable] = useState<BiometricAvailability | null>(null);
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioMessage, setBioMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
   useEffect(() => {
     const storedUser = localStorage.getItem('kapilla_user');
     if (storedUser) {
@@ -48,6 +66,78 @@ export default function ProfilePage() {
       router.push('/staff/login');
     }
   }, [router]);
+
+  // Only the Android shell can do biometrics; the web profile stays unchanged.
+  useEffect(() => {
+    if (!isNativeShell()) return;
+    let cancelled = false;
+    (async () => {
+      const [availability, enrolled] = await Promise.all([
+        checkBiometricAvailability(),
+        hasStoredDeviceToken(),
+      ]);
+      if (cancelled) return;
+      setBioAvailable(availability);
+      setBioEnrolled(enrolled);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const enableBiometric = async () => {
+    setBioBusy(true);
+    setBioMessage(null);
+    try {
+      const confirmed = await authenticateBiometric('Enable biometric sign-in');
+      if (!confirmed) return;
+
+      const res = await fetch('/api/auth/device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 'Android device' }),
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Could not enable biometric sign-in');
+      const { token } = await res.json();
+      if (!token) throw new Error('Could not enable biometric sign-in');
+
+      await storeDeviceToken(token);
+      setBioEnrolled(true);
+      setBioMessage({ type: 'success', text: 'Biometric sign-in enabled on this device.' });
+    } catch (error) {
+      setBioMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Could not enable biometric sign-in',
+      });
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const disableBiometric = async () => {
+    setBioBusy(true);
+    setBioMessage(null);
+    try {
+      const token = await getStoredDeviceToken();
+      await fetch('/api/auth/device', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token || '' }),
+        credentials: 'include',
+      });
+      await clearDeviceToken();
+      setBioEnrolled(false);
+      setBioMessage({ type: 'success', text: 'Biometric sign-in disabled.' });
+    } catch (error) {
+      setBioMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Could not disable biometric sign-in',
+      });
+    } finally {
+      setBioBusy(false);
+    }
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -270,6 +360,62 @@ export default function ProfilePage() {
           </form>
         </div>
       </div>
+
+      {bioAvailable?.available && (
+        <div className="glass rounded-2xl overflow-hidden">
+          <div className="p-5 sm:p-8">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
+                <Fingerprint className="h-6 w-6" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                  Biometric sign-in
+                </h2>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Sign in with {bioAvailable.label} instead of typing your password each time. Your
+                  password is never stored on this device.
+                </p>
+
+                {bioMessage && (
+                  <div
+                    className={`mt-3 p-3 rounded-lg text-sm font-medium ${
+                      bioMessage.type === 'success'
+                        ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                        : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                    }`}
+                  >
+                    {bioMessage.text}
+                  </div>
+                )}
+
+                <div className="mt-4">
+                  {bioEnrolled ? (
+                    <button
+                      type="button"
+                      onClick={disableBiometric}
+                      disabled={bioBusy}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-white border border-slate-300 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 disabled:opacity-50 transition-all dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200"
+                    >
+                      {bioBusy ? 'Please wait...' : 'Turn off biometric sign-in'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={enableBiometric}
+                      disabled={bioBusy}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-all"
+                    >
+                      <Fingerprint className="w-4 h-4" />
+                      {bioBusy ? 'Please wait...' : 'Enable biometric sign-in'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

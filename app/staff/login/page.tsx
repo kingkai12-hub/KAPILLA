@@ -1,13 +1,88 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { Lock, Mail, ArrowRight } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Lock, Mail, ArrowRight, Fingerprint } from 'lucide-react';
 import Image from 'next/image';
+import { isNativeShell } from '@/lib/native-file';
+import {
+  checkBiometricAvailability,
+  authenticateBiometric,
+  getStoredDeviceToken,
+  hasStoredDeviceToken,
+  storeDeviceToken,
+  clearDeviceToken,
+  type BiometricAvailability,
+} from '@/lib/biometric';
 
 export default function StaffLogin() {
   const [loading, setLoading] = useState(false);
+  const [biometric, setBiometric] = useState<BiometricAvailability | null>(null);
+  const [hasEnrolled, setHasEnrolled] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(false);
+  const [bioLoading, setBioLoading] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  // Discover biometric support only inside the app shell, so the web login is
+  // untouched even though it shares this page.
+  useEffect(() => {
+    if (!isNativeShell()) return;
+    let cancelled = false;
+    (async () => {
+      const [availability, enrolled] = await Promise.all([
+        checkBiometricAvailability(),
+        hasStoredDeviceToken(),
+      ]);
+      if (cancelled) return;
+      setBiometric(availability);
+      setHasEnrolled(enrolled);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fingerprint path: unlock the stored device token, then trade it for a session.
+  const handleBiometricLogin = async () => {
+    setBioLoading(true);
+    try {
+      const confirmed = await authenticateBiometric('Sign in to Kapilla');
+      if (!confirmed) return;
+
+      const token = await getStoredDeviceToken();
+      if (!token) {
+        setHasEnrolled(false);
+        alert('No saved sign-in on this device. Please sign in with your password.');
+        return;
+      }
+
+      const res = await fetch('/api/auth/device-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+        credentials: 'include',
+      });
+
+      if (res.ok) {
+        const userData = await res.json();
+        localStorage.setItem('kapilla_user', JSON.stringify(userData));
+        window.location.href = '/staff/dashboard';
+        return;
+      }
+
+      // Token rejected — forget it so the button doesn't linger, and fall back
+      // to the password form.
+      await clearDeviceToken();
+      setHasEnrolled(false);
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || 'Biometric sign-in failed. Please sign in with your password.');
+    } catch (error) {
+      console.error(error);
+      alert('Biometric sign-in failed. Please sign in with your password.');
+    } finally {
+      setBioLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,6 +101,25 @@ export default function StaffLogin() {
 
       if (res.ok) {
         const userData = await res.json();
+
+        // Offer fingerprint sign-in next time if the user asked for it.
+        if (rememberDevice && biometric?.available) {
+          try {
+            const enrollRes = await fetch('/api/auth/device', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ label: 'Android device' }),
+              credentials: 'include',
+            });
+            if (enrollRes.ok) {
+              const { token } = await enrollRes.json();
+              if (token) await storeDeviceToken(token);
+            }
+          } catch (enrollError) {
+            console.error('Device enrolment failed', enrollError);
+          }
+        }
+
         // Store user in localStorage so the portal layout can read it immediately
         localStorage.setItem('kapilla_user', JSON.stringify(userData));
         window.location.href = '/staff/dashboard';
@@ -73,6 +167,28 @@ export default function StaffLogin() {
 
       <div className="relative z-10 mt-10 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="glass-strong py-10 px-6 rounded-2xl sm:px-10">
+          {/* Biometric shortcut — only shown once this device has been enrolled. */}
+          {biometric?.available && hasEnrolled && (
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={handleBiometricLogin}
+                disabled={bioLoading || loading}
+                className="w-full flex justify-center items-center py-3.5 px-6 rounded-md text-base font-semibold text-navy-900 bg-white border border-navy-200 hover:bg-navy-50 disabled:opacity-60 transition-colors"
+              >
+                <Fingerprint className="mr-3 h-5 w-5" />
+                {bioLoading ? 'Verifying...' : `Sign in with ${biometric.label}`}
+              </button>
+              <div className="mt-6 flex items-center gap-4">
+                <div className="h-px flex-1 bg-navy-200/60" />
+                <span className="text-xs font-medium text-charcoal-muted uppercase tracking-wide">
+                  or
+                </span>
+                <div className="h-px flex-1 bg-navy-200/60" />
+              </div>
+            </div>
+          )}
+
           <form className="space-y-6" onSubmit={handleLogin}>
             <div>
               <label htmlFor="email" className="block text-sm font-semibold text-navy-900">
@@ -117,6 +233,21 @@ export default function StaffLogin() {
                 />
               </div>
             </div>
+
+            {/* Offer enrolment the first time, inside the app shell only. */}
+            {biometric?.available && !hasEnrolled && (
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-navy-300 text-navy-700 focus:ring-navy-500"
+                />
+                <span className="text-sm text-charcoal">
+                  Enable {biometric.label} sign-in on this device
+                </span>
+              </label>
+            )}
 
             <div>
               <button

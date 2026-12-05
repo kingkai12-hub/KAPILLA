@@ -29,6 +29,7 @@ model User {
   receivedMessages Message[]        @relation("ReceivedMessages")
   sentMessages     Message[]        @relation("SentMessages")
   tenders          Tender[]
+  deviceCredentials DeviceCredential[]
 
   @@index([role])
   @@index([email])
@@ -455,4 +456,23 @@ model TenderCategory {
   tenders   Tender[]
 
   @@map("TenderCategory")
+}
+
+/// One "remember this device" secret per phone, created after a normal password
+/// login in the mobile app. Biometric sign-in reads the raw token from Android's
+/// Keystore-encrypted storage and exchanges it here for a session, so the
+/// password is never kept on the device. Only the SHA-256 hash is stored, and a
+/// row can be revoked without touching the account.
+model DeviceCredential {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  label      String?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("DeviceCredential")
 }
