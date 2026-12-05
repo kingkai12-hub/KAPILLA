@@ -32,6 +32,7 @@ import {
   Megaphone,
   KeyRound,
   Bell,
+  Gavel,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
@@ -75,6 +76,7 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
     image?: string;
     canViewReports?: boolean;
     canViewInvoices?: boolean;
+    canManageTenders?: boolean;
   } | null>(null);
   const [isHelpCenterOpen, setIsHelpCenterOpen] = useState(false);
   const [isPickupModalOpen, setIsPickupModalOpen] = useState(false);
@@ -322,6 +324,12 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
           requiresReportAccess: true,
         },
         {
+          name: 'Tenders',
+          href: '/staff/tenders',
+          icon: Gavel,
+          requiresTenderAccess: true,
+        },
+        {
           name: 'Create Shipment',
           href: '/staff/shipments/create',
           icon: PackagePlus,
@@ -445,6 +453,7 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
     roles?: string[];
     requiresReportAccess?: boolean;
     requiresInvoiceAccess?: boolean;
+    requiresTenderAccess?: boolean;
     href: string;
     name: string;
     icon: typeof LayoutDashboard;
@@ -460,6 +469,17 @@ export default function StaffPortalLayout({ children }: { children: React.ReactN
         user?.role === 'MD' ||
         user?.role === 'CEO' ||
         user?.canViewInvoices
+      )
+    ) {
+      return false;
+    }
+    if (
+      navItem.requiresTenderAccess &&
+      !(
+        user?.role === 'ADMIN' ||
+        user?.role === 'MD' ||
+        user?.role === 'CEO' ||
+        user?.canManageTenders
       )
     ) {
       return false;

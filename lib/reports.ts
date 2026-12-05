@@ -70,7 +70,7 @@ function startOfDay(date: Date): Date {
   return d;
 }
 
-function periodStart(period: ReportPeriod): Date | null {
+export function periodStart(period: ReportPeriod): Date | null {
   const now = new Date();
   switch (period) {
     case 'all':

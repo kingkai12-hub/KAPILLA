@@ -25,6 +25,7 @@ export async function GET() {
         isDisabled: true,
         canViewReports: true,
         canViewInvoices: true,
+        canManageTenders: true,
       },
     });
 

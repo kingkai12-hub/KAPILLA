@@ -25,7 +25,9 @@ try {
     prisma = globalForPrisma.prisma ?? prismaClientSingleton();
 
     if (prisma && !prisma.shipment) {
-      console.warn('⚠️ Prisma client initialized but "shipment" model is missing. Check schema mapping.');
+      console.warn(
+        '⚠️ Prisma client initialized but "shipment" model is missing. Check schema mapping.'
+      );
     }
 
     if (process.env.NODE_ENV !== 'production') {
@@ -73,6 +75,8 @@ try {
     apiKey: { ...mockModel },
     notification: { ...mockModel },
     advertisement: { ...mockModel },
+    tender: { ...mockModel },
+    tenderCategory: { ...mockModel },
   };
 }
 

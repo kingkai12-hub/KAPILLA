@@ -20,6 +20,7 @@ model User {
   isDisabled       Boolean          @default(false)
   canViewReports   Boolean          @default(false)
   canViewInvoices  Boolean          @default(false)
+  canManageTenders Boolean          @default(false)
   lastActive       DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -27,6 +28,7 @@ model User {
   createdFolders   DocumentFolder[]
   receivedMessages Message[]        @relation("ReceivedMessages")
   sentMessages     Message[]        @relation("SentMessages")
+  tenders          Tender[]
 
   @@index([role])
   @@index([email])
@@ -408,4 +410,49 @@ model Advertisement {
   @@index([isActive])
   @@index([sortOrder])
   @@map("Advertisement")
+}
+
+/// One bid/application KAPILLA submitted for a tender. Staff log a row the day
+/// they apply; reports group these by period, category, entity and outcome.
+model Tender {
+  id            String          @id @default(uuid())
+  title         String
+  entity        String
+  referenceNo   String?
+  categoryId    String?
+  publishedDate DateTime?
+  deadline      DateTime?
+  /// The day KAPILLA submitted the bid — the date the daily/weekly/monthly
+  /// reports are built on.
+  submittedDate DateTime        @default(now())
+  bidValue      Float?
+  currency      String          @default("TZS")
+  status        String          @default("SUBMITTED")
+  awardedTo     String?
+  resultDate    DateTime?
+  notes         String?
+  createdById   String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  category      TenderCategory? @relation(fields: [categoryId], references: [id])
+  createdBy     User            @relation(fields: [createdById], references: [id])
+
+  @@index([categoryId])
+  @@index([submittedDate])
+  @@index([status])
+  @@map("Tender")
+}
+
+/// Admin-managed list of tender categories. Kept as a table (not free text) so
+/// the reports stay consistent — every tender points at one of these names.
+model TenderCategory {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenders   Tender[]
+
+  @@map("TenderCategory")
 }

@@ -44,6 +44,7 @@ export async function GET(req: Request) {
         isDisabled: true,
         canViewReports: true,
         canViewInvoices: true,
+        canManageTenders: true,
         lastActive: true,
         createdAt: true,
         // Exclude password
@@ -74,6 +75,7 @@ export async function POST(req: Request) {
       isDisabled,
       canViewReports,
       canViewInvoices,
+      canManageTenders,
     } = body;
 
     if (!email || !password) {
@@ -106,6 +108,7 @@ export async function POST(req: Request) {
         isDisabled: !!isDisabled,
         canViewReports: !!canViewReports,
         canViewInvoices: !!canViewInvoices,
+        canManageTenders: !!canManageTenders,
       },
     });
 
@@ -204,12 +207,14 @@ export async function PUT(req: Request) {
       isDisabled,
       canViewReports,
       canViewInvoices,
+      canManageTenders,
     } = body;
 
     const data: Record<string, unknown> = { name, email, role, workId, phoneNumber };
     if (password) data.password = await hashPassword(password);
     if (typeof canViewReports === 'boolean') data.canViewReports = canViewReports;
     if (typeof canViewInvoices === 'boolean') data.canViewInvoices = canViewInvoices;
+    if (typeof canManageTenders === 'boolean') data.canManageTenders = canManageTenders;
     if (typeof isDisabled === 'boolean') {
       // Prevent disabling executive/admin accounts to avoid lockout
       const target = await db.user.findUnique({ where: { id } });
