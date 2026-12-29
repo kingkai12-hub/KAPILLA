@@ -4,10 +4,18 @@ import { useState } from 'react';
 import { FileDown } from 'lucide-react';
 import type { TenderReport } from '@/lib/tenders';
 import { tenderStatusLabel } from '@/lib/tender-statuses';
+import { loadPdfLogo, type PdfLogo } from '@/lib/pdf-logo';
 import { saveOrShare, useIsNativeShell } from '@/lib/native-file';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
 
 const COMPANY_NAME = 'KAPILLA GROUP LTD';
+
+const COMPANY_CONTACTS = [
+  'P.O Box 71729, Sea Cliff Village',
+  'Dar es Salaam, Tanzania',
+  'Tel: +255 756 656 218 / +255 766 724 062',
+  'Email: info@kapillagroup.co.tz',
+];
 
 const PERIOD_WORD: Record<string, string> = {
   day: 'Daily',
@@ -40,6 +48,7 @@ interface Ctx {
   getTextWidth: (t: string) => number;
   setPage: (n: number) => void;
   getNumberOfPages: () => number;
+  addImage: (dataUrl: string, format: string, x: number, y: number, w: number, h: number) => void;
   internal: { pageSize: { getWidth: () => number; getHeight: () => number } };
 }
 
@@ -136,6 +145,47 @@ function infoCell(
   d.text(fit(d, value, w - labelW - 8), x + labelW + 4, y + h / 2 + 2.4);
 }
 
+/**
+ * Draws the company letterhead — logo on the left, company name and contact
+ * details on the right — followed by a rule. Returns the y position where the
+ * report body should start.
+ */
+function drawLetterhead(d: Ctx, pageW: number, margin: number, logo: PdfLogo | null): number {
+  const left = margin;
+  const right = pageW - margin;
+  const top = 32;
+  const logoH = 46;
+
+  if (logo) {
+    const logoW = (logo.width / logo.height) * logoH;
+    d.addImage(logo.dataUrl, 'PNG', left, top, logoW, logoH);
+  }
+
+  d.setFont('helvetica', 'bold');
+  d.setFontSize(13);
+  d.setTextColor(...INK);
+  d.text(COMPANY_NAME, right, top + 13, { align: 'right' });
+
+  d.setFont('helvetica', 'normal');
+  d.setFontSize(7.4);
+  d.setTextColor(...MUTED);
+  let y = top + 13;
+  for (const line of COMPANY_CONTACTS) {
+    y += 10;
+    d.text(line, right, y, { align: 'right' });
+  }
+
+  const ruleY = Math.max(top + logoH, y + 8);
+  d.setDrawColor(...INK);
+  d.setLineWidth(1);
+  d.line(left, ruleY, right, ruleY);
+  d.setDrawColor(...INDIGO);
+  d.setLineWidth(2.6);
+  d.line(left, ruleY, left + 96, ruleY);
+
+  return ruleY + 14;
+}
+
 export default function TenderReportPdfButton({ report }: { report: TenderReport }) {
   const [busy, setBusy] = useState(false);
   const native = useIsNativeShell();
@@ -180,8 +230,11 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
       const contentW = pageW - margin * 2;
       const generated = new Date();
 
+      // Letterhead — brand logo on the left, company details on the right.
+      const logo = await loadPdfLogo();
+      const bandY = drawLetterhead(d, pageW, margin, logo);
+
       // Title band
-      const bandY = 34;
       const bandH = 26;
       gradientBand(d, margin, bandY, contentW, bandH, INDIGO, BLUE);
       const periodWord = PERIOD_WORD[report.period] ?? '';
@@ -200,8 +253,9 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
       const infoY = bandY + bandH + 6;
       const cellH = 19;
       const half = contentW / 2;
+      const rangeLabel = report.period === 'month' ? 'Reporting Month' : 'Reporting Week';
       infoCell(d, margin, infoY, half, cellH, 'Company Name', COMPANY_NAME);
-      infoCell(d, margin + half, infoY, half, cellH, 'Reporting Week', reportingRange);
+      infoCell(d, margin + half, infoY, half, cellH, rangeLabel, reportingRange);
       infoCell(d, margin, infoY + cellH, half, cellH, 'Prepared By', report.preparedBy || '—');
       infoCell(d, margin + half, infoY + cellH, half, cellH, 'Report Date', fmtLongDate(generated));
 
