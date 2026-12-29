@@ -420,6 +420,8 @@ model Tender {
   title         String
   entity        String
   referenceNo   String?
+  /// Where the tender was sourced — e.g. "Nest", "TANePS", "Manual".
+  source        String?
   categoryId    String?
   publishedDate DateTime?
   deadline      DateTime?

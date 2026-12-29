@@ -4,9 +4,44 @@ import { useState } from 'react';
 import { FileDown } from 'lucide-react';
 import type { TenderReport } from '@/lib/tenders';
 import { tenderStatusLabel } from '@/lib/tender-statuses';
-import { loadPdfLogo } from '@/lib/pdf-logo';
 import { saveOrShare, useIsNativeShell } from '@/lib/native-file';
 import PdfPreviewModal from '@/components/PdfPreviewModal';
+
+const COMPANY_NAME = 'KAPILLA GROUP LTD';
+
+const PERIOD_WORD: Record<string, string> = {
+  day: 'Daily',
+  week: 'Weekly',
+  month: 'Monthly',
+  quarter: 'Quarterly',
+  year: 'Yearly',
+  all: '',
+};
+
+// Brand colours used across the report document.
+const INDIGO: [number, number, number] = [79, 70, 229];
+const BLUE: [number, number, number] = [37, 99, 235];
+const INK: [number, number, number] = [11, 31, 58];
+const MUTED: [number, number, number] = [46, 99, 168];
+const HAIRLINE: [number, number, number] = [231, 237, 246];
+const TINT: [number, number, number] = [244, 247, 251];
+const ZEBRA: [number, number, number] = [247, 249, 252];
+
+interface Ctx {
+  setFontSize: (n: number) => void;
+  setFont: (name: string, style?: string) => void;
+  setTextColor: (r: number, g?: number, b?: number) => void;
+  setFillColor: (r: number, g?: number, b?: number) => void;
+  setDrawColor: (r: number, g?: number, b?: number) => void;
+  setLineWidth: (n: number) => void;
+  text: (t: string, x: number, y: number, o?: { align?: string }) => void;
+  rect: (x: number, y: number, w: number, h: number, style?: string) => void;
+  line: (x1: number, y1: number, x2: number, y2: number) => void;
+  getTextWidth: (t: string) => number;
+  setPage: (n: number) => void;
+  getNumberOfPages: () => number;
+  internal: { pageSize: { getWidth: () => number; getHeight: () => number } };
+}
 
 function downloadUrl(url: string, name: string) {
   const a = document.createElement('a');
@@ -15,6 +50,12 @@ function downloadUrl(url: string, name: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+}
+
+function ordinal(n: number): string {
+  const suffixes = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${suffixes[(v - 20) % 10] || suffixes[v] || suffixes[0]}`;
 }
 
 function fmtDate(value: string | null): string {
@@ -26,13 +67,73 @@ function fmtDate(value: string | null): string {
   });
 }
 
-function fmtMoney(value: number, currency = 'TZS'): string {
-  return `${currency} ${value.toLocaleString()}`;
+/** e.g. "28TH DECEMBER, 2026" */
+function fmtLongDate(value: string | Date | null): string {
+  if (!value) return '—';
+  const d = typeof value === 'string' ? new Date(value) : value;
+  const day = ordinal(d.getDate()).toUpperCase();
+  const month = d.toLocaleDateString('en-GB', { month: 'long' }).toUpperCase();
+  return `${day} ${month}, ${d.getFullYear()}`;
 }
 
-function lastY(doc: unknown, fallback: number): number {
-  const y = (doc as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY;
-  return typeof y === 'number' ? y : fallback;
+/** Trim text with an ellipsis so it never overflows a fixed-width cell. */
+function fit(d: Ctx, text: string, maxWidth: number): string {
+  if (d.getTextWidth(text) <= maxWidth) return text;
+  let t = text;
+  while (t.length > 1 && d.getTextWidth(`${t}…`) > maxWidth) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+/** Draw a left-to-right gradient band (jsPDF has no native gradient). */
+function gradientBand(
+  d: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  from: [number, number, number],
+  to: [number, number, number]
+) {
+  const steps = 72;
+  const sw = w / steps;
+  for (let i = 0; i < steps; i += 1) {
+    const t = i / (steps - 1);
+    d.setFillColor(
+      Math.round(from[0] + (to[0] - from[0]) * t),
+      Math.round(from[1] + (to[1] - from[1]) * t),
+      Math.round(from[2] + (to[2] - from[2]) * t)
+    );
+    d.rect(x + i * sw, y, sw + 0.6, h, 'F');
+  }
+}
+
+/** One label/value cell in the report header grid. */
+function infoCell(
+  d: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  value: string
+) {
+  const labelW = 92;
+  d.setDrawColor(...HAIRLINE);
+  d.setLineWidth(0.6);
+  d.setFillColor(...TINT);
+  d.rect(x, y, labelW, h, 'FD');
+  d.setFillColor(255, 255, 255);
+  d.rect(x + labelW, y, w - labelW, h, 'FD');
+
+  d.setFontSize(6.3);
+  d.setFont('helvetica', 'bold');
+  d.setTextColor(...MUTED);
+  d.text(label.toUpperCase(), x + 4, y + h / 2 + 2);
+
+  d.setFontSize(7.4);
+  d.setFont('helvetica', 'bold');
+  d.setTextColor(...INK);
+  d.text(fit(d, value, w - labelW - 8), x + labelW + 4, y + h / 2 + 2.4);
 }
 
 export default function TenderReportPdfButton({ report }: { report: TenderReport }) {
@@ -70,122 +171,122 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
       const doc = new (JsPDF as new (opts: Record<string, unknown>) => unknown)({
         unit: 'pt',
         format: 'a4',
-        orientation: 'landscape',
+        orientation: 'portrait',
       });
-      const d = doc as {
-        setFontSize: (n: number) => void;
-        setFont: (name: string, style?: string) => void;
-        text: (t: string, x: number, y: number) => void;
-        addImage: (
-          dataUrl: string,
-          format: string,
-          x: number,
-          y: number,
-          w: number,
-          h: number
-        ) => void;
-        internal: { pageSize: { getWidth: () => number; getHeight: () => number } };
-      };
+      const d = doc as unknown as Ctx;
 
-      const margin = 40;
+      const pageW = d.internal.pageSize.getWidth();
+      const margin = 34;
+      const contentW = pageW - margin * 2;
+      const generated = new Date();
 
-      const logo = await loadPdfLogo();
-      if (logo) {
-        const logoHeight = 44;
-        const logoWidth = (logo.width / logo.height) * logoHeight;
-        d.addImage(
-          logo.dataUrl,
-          'PNG',
-          d.internal.pageSize.getWidth() - margin - logoWidth,
-          30,
-          logoWidth,
-          logoHeight
-        );
-      }
-
-      d.setFontSize(20);
+      // Title band
+      const bandY = 34;
+      const bandH = 26;
+      gradientBand(d, margin, bandY, contentW, bandH, INDIGO, BLUE);
+      const periodWord = PERIOD_WORD[report.period] ?? '';
+      const title = `${periodWord} Tender Application Report`.trim().toUpperCase();
+      d.setFontSize(11.5);
       d.setFont('helvetica', 'bold');
-      d.text('KAPILLA GROUP LTD', margin, 50);
-      d.setFontSize(13);
-      d.setFont('helvetica', 'normal');
-      d.text('Tender Report', margin, 72);
-      d.setFontSize(9);
-      d.text(`Period: ${report.label}   |   Generated: ${new Date().toLocaleString()}`, margin, 90);
+      d.setTextColor(255, 255, 255);
+      d.text(title, pageW / 2, bandY + bandH / 2 + 4, { align: 'center' });
 
-      const { totals } = report;
-      const winRate = totals.winRate != null ? `${totals.winRate}%` : '—';
+      // Reporting range: use the actual date window when the period has one.
+      const reportingRange = report.from
+        ? `${fmtLongDate(report.from)} TO ${fmtLongDate(report.to)}`
+        : 'ALL TIME';
 
+      // Header info grid (2 x 2)
+      const infoY = bandY + bandH + 6;
+      const cellH = 19;
+      const half = contentW / 2;
+      infoCell(d, margin, infoY, half, cellH, 'Company Name', COMPANY_NAME);
+      infoCell(d, margin + half, infoY, half, cellH, 'Reporting Week', reportingRange);
+      infoCell(d, margin, infoY + cellH, half, cellH, 'Prepared By', report.preparedBy || '—');
+      infoCell(d, margin + half, infoY + cellH, half, cellH, 'Report Date', fmtLongDate(generated));
+
+      // Section subtitle
+      const subY = infoY + cellH * 2 + 22;
+      d.setFontSize(10);
+      d.setFont('helvetica', 'bold');
+      d.setTextColor(...INK);
+      d.text('TENDER APPLICATIONS', pageW / 2, subY, { align: 'center' });
+      d.setDrawColor(...INDIGO);
+      d.setLineWidth(1.4);
+      d.line(pageW / 2 - 62, subY + 4, pageW / 2 + 62, subY + 4);
+
+      // Main table
       autoTable(doc, {
-        startY: 108,
+        startY: subY + 14,
+        margin: { left: margin, right: margin },
         theme: 'grid',
-        headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
-        styles: { fontSize: 9, cellPadding: 4 },
-        head: [['Summary', 'Value']],
-        body: [
-          ['Total tenders', String(totals.total)],
-          ['Submitted', String(totals.submitted)],
-          ['Shortlisted', String(totals.shortlisted)],
-          ['Won', String(totals.won)],
-          ['Lost', String(totals.lost)],
-          ['Cancelled', String(totals.cancelled)],
-          ['Win rate', winRate],
-          ['Total bid value', fmtMoney(totals.totalValue)],
-          ['Won value', fmtMoney(totals.wonValue)],
+        headStyles: {
+          fillColor: INDIGO,
+          textColor: 255,
+          fontStyle: 'bold',
+          fontSize: 7,
+          halign: 'left',
+        },
+        styles: {
+          fontSize: 7,
+          cellPadding: 3.2,
+          lineColor: HAIRLINE,
+          lineWidth: 0.6,
+          textColor: INK,
+          valign: 'middle',
+        },
+        alternateRowStyles: { fillColor: ZEBRA },
+        columnStyles: {
+          0: { cellWidth: 26, halign: 'center' },
+          1: { cellWidth: 86 },
+          2: { cellWidth: 88 },
+          3: { cellWidth: 118 },
+          4: { cellWidth: 52, halign: 'center' },
+          5: { cellWidth: 55 },
+          6: { cellWidth: 58 },
+          7: { cellWidth: 44 },
+        },
+        head: [
+          [
+            'S/N',
+            'Tender No. / Reference',
+            'Procuring Entity',
+            'Tender Description',
+            'Source / Portal',
+            'Deadline',
+            'Submission Date',
+            'Status',
+          ],
         ],
+        body: report.rows.map((row, index) => [
+          String(index + 1),
+          row.referenceNo || '—',
+          row.entity,
+          row.title,
+          row.source || '—',
+          fmtDate(row.deadline),
+          fmtDate(row.submittedDate),
+          tenderStatusLabel(row.status),
+        ]),
       });
 
-      let cursor = lastY(doc, 108) + 18;
-
-      if (report.byCategory.length > 0) {
-        autoTable(doc, {
-          startY: cursor,
-          theme: 'grid',
-          headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
-          styles: { fontSize: 8.5, cellPadding: 4 },
-          head: [['By category', 'Tenders', 'Won', 'Value']],
-          body: report.byCategory.map((group) => [
-            group.label,
-            String(group.count),
-            String(group.won),
-            fmtMoney(group.value),
-          ]),
+      // Footer on every page
+      const pageH = d.internal.pageSize.getHeight();
+      const pageCount = d.getNumberOfPages();
+      for (let i = 1; i <= pageCount; i += 1) {
+        d.setPage(i);
+        d.setFontSize(6.5);
+        d.setFont('helvetica', 'normal');
+        d.setTextColor(150, 160, 175);
+        d.text(`${COMPANY_NAME} — Tender Application Report`, margin, pageH - 16);
+        d.text(`Generated ${generated.toLocaleString()}`, pageW / 2, pageH - 16, {
+          align: 'center',
         });
-        cursor = lastY(doc, cursor) + 18;
-      }
-
-      if (report.rows.length > 0) {
-        autoTable(doc, {
-          startY: cursor,
-          theme: 'grid',
-          headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
-          styles: { fontSize: 7.5, cellPadding: 3 },
-          head: [
-            [
-              'Reference',
-              'Title',
-              'Entity',
-              'Category',
-              'Submitted',
-              'Deadline',
-              'Bid value',
-              'Status',
-            ],
-          ],
-          body: report.rows.map((row) => [
-            row.referenceNo || '—',
-            row.title,
-            row.entity,
-            row.categoryName || '—',
-            fmtDate(row.submittedDate),
-            fmtDate(row.deadline),
-            row.bidValue != null ? `${row.currency} ${row.bidValue.toLocaleString()}` : '—',
-            tenderStatusLabel(row.status),
-          ]),
-        });
+        d.text(`Page ${i} of ${pageCount}`, pageW - margin, pageH - 16, { align: 'right' });
       }
 
       const safe = report.label.replace(/[^a-z0-9\-]+/gi, '-');
-      const fileName = `kapilla-tenders-${safe}.pdf`;
+      const fileName = `kapilla-tender-report-${safe}.pdf`;
       const blob = (doc as unknown as { output: (type: 'blob') => Blob }).output('blob');
       // Always preview first — including inside the app, where pdf.js renders it.
       setPreview({ blob, url: URL.createObjectURL(blob), name: fileName });

@@ -32,6 +32,7 @@ export interface TenderUser {
   id: string;
   role: string;
   canManageTenders: boolean;
+  name: string | null;
 }
 
 export async function getTenderUser(): Promise<TenderUser | null> {
@@ -42,7 +43,7 @@ export async function getTenderUser(): Promise<TenderUser | null> {
     const user = await withTimeout(
       db.user.findUnique({
         where: { id: userId },
-        select: { id: true, role: true, canManageTenders: true },
+        select: { id: true, role: true, canManageTenders: true, name: true },
       })
     );
     return user ?? null;
@@ -117,6 +118,7 @@ export interface TenderRow {
   title: string;
   entity: string;
   referenceNo: string | null;
+  source: string | null;
   categoryId: string | null;
   categoryName: string | null;
   publishedDate: string | null;
@@ -136,6 +138,7 @@ export interface TenderInput {
   title: string;
   entity: string;
   referenceNo?: string | null;
+  source?: string | null;
   categoryId?: string | null;
   publishedDate?: string | null;
   deadline?: string | null;
@@ -153,6 +156,7 @@ const tenderSelect = {
   title: true,
   entity: true,
   referenceNo: true,
+  source: true,
   categoryId: true,
   publishedDate: true,
   deadline: true,
@@ -173,6 +177,7 @@ interface RawTender {
   title: string;
   entity: string;
   referenceNo: string | null;
+  source: string | null;
   categoryId: string | null;
   publishedDate: Date | null;
   deadline: Date | null;
@@ -194,6 +199,7 @@ function toTenderRow(row: RawTender): TenderRow {
     title: row.title,
     entity: row.entity,
     referenceNo: row.referenceNo,
+    source: row.source,
     categoryId: row.categoryId,
     categoryName: row.category?.name ?? null,
     publishedDate: row.publishedDate ? row.publishedDate.toISOString() : null,
@@ -290,6 +296,7 @@ function buildData(input: TenderInput) {
     title: input.title.trim(),
     entity: input.entity.trim(),
     referenceNo: input.referenceNo?.trim() || null,
+    source: input.source?.trim() || null,
     categoryId: input.categoryId || null,
     publishedDate: parseDate(input.publishedDate),
     deadline: parseDate(input.deadline),
@@ -367,6 +374,8 @@ export interface TenderReport {
   label: string;
   from: string | null;
   to: string;
+  /** Name of the staff member the report is prepared for / by. */
+  preparedBy: string | null;
   totals: TenderReportTotals;
   byCategory: TenderGroup[];
   byStatus: TenderGroup[];
@@ -396,6 +405,7 @@ export interface TenderReportOptions {
   to?: string;
   categoryId?: string;
   status?: string;
+  preparedBy?: string | null;
 }
 
 export async function buildTenderReport(options: TenderReportOptions = {}): Promise<TenderReport> {
@@ -460,6 +470,7 @@ export async function buildTenderReport(options: TenderReportOptions = {}): Prom
     label,
     from: from ? from.toISOString() : null,
     to: to.toISOString(),
+    preparedBy: options.preparedBy ?? null,
     totals,
     byCategory: groupBy(windowRows, (row) => ({
       key: row.categoryId ?? 'uncategorised',

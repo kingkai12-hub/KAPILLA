@@ -37,6 +37,7 @@ export default function TenderForm({
     title: tender?.title ?? '',
     entity: tender?.entity ?? '',
     referenceNo: tender?.referenceNo ?? '',
+    source: tender?.source ?? '',
     categoryId: tender?.categoryId ?? '',
     publishedDate: toInputDate(tender?.publishedDate),
     deadline: toInputDate(tender?.deadline),
@@ -171,6 +172,25 @@ export default function TenderForm({
               onChange={(e) => update('referenceNo', e.target.value)}
               placeholder="e.g. AE/001/2025/26"
             />
+          </div>
+
+          <div>
+            <label className={labelClass} htmlFor="source">
+              Source / portal
+            </label>
+            <input
+              id="source"
+              className={inputClass}
+              list="tender-source-options"
+              value={form.source}
+              onChange={(e) => update('source', e.target.value)}
+              placeholder="e.g. Nest, TANePS, Manual"
+            />
+            <datalist id="tender-source-options">
+              <option value="Nest" />
+              <option value="TANePS" />
+              <option value="Manual" />
+            </datalist>
           </div>
 
           <div className="md:col-span-2">
