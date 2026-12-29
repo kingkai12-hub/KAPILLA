@@ -281,6 +281,12 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
           fontSize: 7,
           halign: 'left',
         },
+        footStyles: {
+          fillColor: TINT,
+          textColor: INK,
+          fontStyle: 'bold',
+          fontSize: 7,
+        },
         styles: {
           fontSize: 7,
           cellPadding: 3.2,
@@ -319,6 +325,14 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
           fmtDate(row.submittedDate),
           tenderStatusLabel(row.status),
         ]),
+        foot: [
+          [
+            { content: 'TOTAL', colSpan: 5, styles: { halign: 'right' } },
+            { content: String(report.totals.total), styles: { halign: 'center' } },
+            { content: `${report.totals.won} won`, styles: { halign: 'center' } },
+          ],
+        ],
+        showFoot: 'lastPage',
       });
 
       // Footer on every page
@@ -326,10 +340,13 @@ export default function TenderReportPdfButton({ report }: { report: TenderReport
       const pageCount = d.getNumberOfPages();
       for (let i = 1; i <= pageCount; i += 1) {
         d.setPage(i);
+        d.setDrawColor(...HAIRLINE);
+        d.setLineWidth(0.6);
+        d.line(margin, pageH - 28, pageW - margin, pageH - 28);
         d.setFontSize(6.5);
         d.setFont('helvetica', 'normal');
         d.setTextColor(150, 160, 175);
-        d.text(`${COMPANY_NAME} — Tender Application Report`, margin, pageH - 16);
+        d.text(`${COMPANY_NAME} — Confidential`, margin, pageH - 16);
         d.text(`Generated ${generated.toLocaleString()}`, pageW / 2, pageH - 16, {
           align: 'center',
         });
