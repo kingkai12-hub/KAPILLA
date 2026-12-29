@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
-import { hasTenderAccess, listTenders, createTender, type TenderInput } from '@/lib/tenders';
+import {
+  getTenderUser,
+  canManageTenders,
+  canViewAllTenders,
+  listTenders,
+  createTender,
+  type TenderInput,
+} from '@/lib/tenders';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +15,9 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  if (!(await hasTenderAccess())) {
+
+  const user = await getTenderUser();
+  if (!canManageTenders(user)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -18,6 +27,8 @@ export async function GET(request: Request) {
     status: searchParams.get('status') ?? undefined,
     from: searchParams.get('from') ?? undefined,
     to: searchParams.get('to') ?? undefined,
+    // Staff only ever see the tenders they logged; ADMIN sees everyone's.
+    createdById: canViewAllTenders(user) ? undefined : (user?.id ?? 'none'),
   });
 
   return NextResponse.json({ tenders });
@@ -26,13 +37,15 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  if (!(await hasTenderAccess())) {
+
+  const user = await getTenderUser();
+  if (!canManageTenders(user)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   try {
     const body = (await request.json()) as TenderInput;
-    const result = await createTender(body, auth.user!.id);
+    const result = await createTender(body, user!.id);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     return NextResponse.json({ ok: true, id: result.id }, { status: 201 });
   } catch {

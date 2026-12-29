@@ -58,6 +58,14 @@ export function canManageTenders(user: TenderUser | null): boolean {
   return ['ADMIN', 'MD', 'CEO'].includes(user.role) || user.canManageTenders;
 }
 
+/**
+ * Seeing every staff member's tenders — and generating a combined report or
+ * another person's report — is reserved for ADMIN.
+ */
+export function canViewAllTenders(user: TenderUser | null): boolean {
+  return user?.role === 'ADMIN';
+}
+
 export async function hasTenderAccess(): Promise<boolean> {
   return canManageTenders(await getTenderUser());
 }
@@ -115,6 +123,7 @@ export async function createCategory(name: string): Promise<TenderCategorySummar
 
 export interface TenderRow {
   id: string;
+  createdById: string;
   title: string;
   entity: string;
   referenceNo: string | null;
@@ -153,6 +162,7 @@ export interface TenderInput {
 
 const tenderSelect = {
   id: true,
+  createdById: true,
   title: true,
   entity: true,
   referenceNo: true,
@@ -174,6 +184,7 @@ const tenderSelect = {
 
 interface RawTender {
   id: string;
+  createdById: string;
   title: string;
   entity: string;
   referenceNo: string | null;
@@ -196,6 +207,7 @@ interface RawTender {
 function toTenderRow(row: RawTender): TenderRow {
   return {
     id: row.id,
+    createdById: row.createdById,
     title: row.title,
     entity: row.entity,
     referenceNo: row.referenceNo,
@@ -239,12 +251,15 @@ export interface TenderListFilters {
   status?: string;
   from?: string;
   to?: string;
+  /** Scope the list to one staff member's own tenders. */
+  createdById?: string;
 }
 
 function buildWhere(filters: TenderListFilters): Record<string, unknown> {
   const where: Record<string, unknown> = {};
   if (filters.categoryId) where.categoryId = filters.categoryId;
   if (filters.status && isTenderStatus(filters.status)) where.status = filters.status;
+  if (filters.createdById) where.createdById = filters.createdById;
   if (filters.from || filters.to) {
     const range: Record<string, Date> = {};
     if (filters.from) range.gte = new Date(filters.from);
@@ -270,6 +285,28 @@ export async function listTenders(
     return rows.map(toTenderRow);
   } catch (error) {
     console.error('[TENDERS] list failed', error);
+    return [];
+  }
+}
+
+export interface TenderOwner {
+  id: string;
+  name: string | null;
+  email: string;
+}
+
+/** Staff who have logged at least one tender — used by the ADMIN who sees all. */
+export async function listTenderOwners(): Promise<TenderOwner[]> {
+  try {
+    return await withTimeout(
+      db.user.findMany({
+        where: { tenders: { some: {} } },
+        orderBy: [{ name: 'asc' }, { email: 'asc' }],
+        select: { id: true, name: true, email: true },
+      })
+    );
+  } catch (error) {
+    console.error('[TENDERS] owner list failed', error);
     return [];
   }
 }
@@ -406,6 +443,8 @@ export interface TenderReportOptions {
   categoryId?: string;
   status?: string;
   preparedBy?: string | null;
+  /** Scope the report to one staff member's own tenders. */
+  createdById?: string;
 }
 
 export async function buildTenderReport(options: TenderReportOptions = {}): Promise<TenderReport> {
@@ -426,6 +465,7 @@ export async function buildTenderReport(options: TenderReportOptions = {}): Prom
   const rows = await listTenders({
     categoryId: options.categoryId,
     status: options.status,
+    createdById: options.createdById,
     from: from ? from.toISOString() : undefined,
     to: isCustom && customTo ? customTo.toISOString() : undefined,
   });

@@ -3,11 +3,9 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import AccessRestricted from '@/components/AccessRestricted';
 import TenderForm from '@/components/TenderForm';
-import { canManageTenders, getTender, getTenderUser, listCategories } from '@/lib/tenders';
+import { canManageTenders, canViewAllTenders, getTender, getTenderUser } from '@/lib/tenders';
 
 export const dynamic = 'force-dynamic';
-
-const CATEGORY_ADMIN_ROLES = ['ADMIN', 'MD', 'CEO'];
 
 export default async function EditTenderPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getTenderUser();
@@ -16,10 +14,13 @@ export default async function EditTenderPage({ params }: { params: Promise<{ id:
   }
 
   const { id } = await params;
-  const [tender, categories] = await Promise.all([getTender(id), listCategories()]);
+  const tender = await getTender(id);
   if (!tender) notFound();
 
-  const canCreateCategory = !!user && CATEGORY_ADMIN_ROLES.includes(user.role);
+  // Staff can only edit their own tenders; ADMIN can edit anyone's.
+  if (!canViewAllTenders(user) && tender.createdById !== user?.id) {
+    return <AccessRestricted message="You can only edit the tenders you logged." />;
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -40,7 +41,7 @@ export default async function EditTenderPage({ params }: { params: Promise<{ id:
         </p>
       </div>
 
-      <TenderForm categories={categories} tender={tender} canCreateCategory={canCreateCategory} />
+      <TenderForm tender={tender} />
     </div>
   );
 }

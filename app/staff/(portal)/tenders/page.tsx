@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Gavel, Plus, BarChart3, Filter, Pencil, CalendarClock } from 'lucide-react';
 import AccessRestricted from '@/components/AccessRestricted';
-import { hasTenderAccess, listTenders, listCategories } from '@/lib/tenders';
+import { canManageTenders, canViewAllTenders, getTenderUser, listTenders } from '@/lib/tenders';
 import { TENDER_STATUSES, tenderStatusLabel } from '@/lib/tender-statuses';
 
 export const dynamic = 'force-dynamic';
@@ -26,29 +26,31 @@ function fmtDate(value: string | null): string {
   });
 }
 
-function fmtMoney(value: number | null, currency: string): string {
-  if (value == null) return '—';
-  return `${currency} ${value.toLocaleString()}`;
-}
-
 export default async function TendersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ categoryId?: string; status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ status?: string; from?: string; to?: string }>;
 }) {
-  if (!(await hasTenderAccess())) {
+  const user = await getTenderUser();
+  if (!canManageTenders(user)) {
     return <AccessRestricted message="You do not have access to the Tenders section." />;
   }
 
+  const showOwner = canViewAllTenders(user);
   const params = await searchParams;
   const filters = {
-    categoryId: params.categoryId || undefined,
     status: params.status || undefined,
     from: params.from || undefined,
     to: params.to || undefined,
+    // Staff only ever see the tenders they logged; ADMIN sees everyone's.
+    createdById: showOwner ? undefined : (user?.id ?? 'none'),
   };
 
-  const [categories, tenders] = await Promise.all([listCategories(), listTenders(filters)]);
+  const tenders = await listTenders(filters);
+
+  const gridCols = showOwner
+    ? 'grid-cols-[2fr_1.1fr_0.8fr_0.9fr_1fr_0.9fr_auto]'
+    : 'grid-cols-[2fr_1.2fr_0.9fr_0.9fr_1fr_auto]';
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -61,7 +63,9 @@ export default async function TendersPage({
             Tenders
           </h1>
           <p className="mt-2 text-sm font-medium text-charcoal-muted dark:text-navy-300">
-            Log every tender KAPILLA applies for, then track its outcome.
+            {showOwner
+              ? 'Every tender logged across the company, then track its outcome.'
+              : 'Log the tenders you apply for, then track their outcome.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -88,21 +92,7 @@ export default async function TendersPage({
           <Filter className="h-4 w-4" />
           Filters
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <select
-            name="categoryId"
-            defaultValue={filters.categoryId ?? ''}
-            aria-label="Category"
-            className="glass-input w-full rounded-xl px-3 py-2.5 text-sm text-navy-900 outline-none focus:border-navy-500 dark:text-white"
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <select
             name="status"
             defaultValue={filters.status ?? ''}
@@ -166,20 +156,22 @@ export default async function TendersPage({
           <>
             {/* Desktop table */}
             <div className="hidden lg:block">
-              <div className="grid grid-cols-[2fr_1.3fr_1fr_0.9fr_0.9fr_1fr_auto] gap-4 border-b border-navy-100 px-6 py-3 text-xs font-semibold uppercase tracking-wide text-charcoal-muted dark:border-navy-800 dark:text-navy-300">
+              <div
+                className={`grid ${gridCols} gap-4 border-b border-navy-100 px-6 py-3 text-xs font-semibold uppercase tracking-wide text-charcoal-muted dark:border-navy-800 dark:text-navy-300`}
+              >
                 <span>Tender</span>
                 <span>Entity</span>
-                <span>Category</span>
+                <span>Source</span>
                 <span>Submitted</span>
-                <span>Deadline</span>
-                <span>Bid value</span>
+                {showOwner && <span>Logged by</span>}
                 <span>Status</span>
+                <span className="sr-only">Actions</span>
               </div>
               <ul className="divide-y divide-navy-100 dark:divide-navy-800">
                 {tenders.map((tender) => (
                   <li
                     key={tender.id}
-                    className="grid grid-cols-[2fr_1.3fr_1fr_0.9fr_0.9fr_1fr_auto] items-center gap-4 px-6 py-4 transition-colors hover:bg-navy-50/50 dark:hover:bg-navy-800/40"
+                    className={`grid ${gridCols} items-center gap-4 px-6 py-4 transition-colors hover:bg-navy-50/50 dark:hover:bg-navy-800/40`}
                   >
                     <div className="min-w-0">
                       <Link
@@ -198,17 +190,16 @@ export default async function TendersPage({
                       {tender.entity}
                     </span>
                     <span className="truncate text-sm text-charcoal-light dark:text-navy-200">
-                      {tender.categoryName ?? '—'}
+                      {tender.source ?? '—'}
                     </span>
                     <span className="text-sm text-charcoal-light dark:text-navy-200">
                       {fmtDate(tender.submittedDate)}
                     </span>
-                    <span className="text-sm text-charcoal-light dark:text-navy-200">
-                      {fmtDate(tender.deadline)}
-                    </span>
-                    <span className="text-sm font-medium text-navy-900 dark:text-white">
-                      {fmtMoney(tender.bidValue, tender.currency)}
-                    </span>
+                    {showOwner && (
+                      <span className="truncate text-sm text-charcoal-light dark:text-navy-200">
+                        {tender.createdByName ?? '—'}
+                      </span>
+                    )}
                     <span className="flex items-center gap-2">
                       <span
                         className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
@@ -250,14 +241,11 @@ export default async function TendersPage({
                     </div>
                     <p className="mt-1 text-sm text-charcoal-muted dark:text-navy-300">
                       {tender.entity}
-                      {tender.categoryName ? ` · ${tender.categoryName}` : ''}
+                      {tender.source ? ` · ${tender.source}` : ''}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-charcoal-muted dark:text-navy-400">
                       <span>Submitted {fmtDate(tender.submittedDate)}</span>
-                      <span>Deadline {fmtDate(tender.deadline)}</span>
-                      <span className="font-semibold text-navy-800 dark:text-navy-200">
-                        {fmtMoney(tender.bidValue, tender.currency)}
-                      </span>
+                      {showOwner && <span>By {tender.createdByName ?? '—'}</span>}
                     </div>
                   </Link>
                 </li>
