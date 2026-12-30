@@ -19,9 +19,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { period, staffId } = (await req.json()) as {
+    const { period, staffId, offset } = (await req.json()) as {
       period?: string;
       staffId?: string;
+      offset?: number;
     };
 
     const validPeriod =
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
           : period === 'year'
             ? 'year'
             : 'week';
+    const validOffset = Math.min(0, Math.max(-12, Number(offset) || 0));
     const showAll = canViewAllTenders(user);
 
     let scopeUserId: string | undefined;
@@ -55,6 +57,7 @@ export async function POST(req: Request) {
       period: validPeriod,
       createdById: scopeUserId,
       preparedBy,
+      offset: validOffset,
     });
 
     return NextResponse.json(report);

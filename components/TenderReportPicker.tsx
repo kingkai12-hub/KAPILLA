@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarRange, CalendarDays, Loader2 } from 'lucide-react';
+import { CalendarRange, CalendarDays, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { TenderReport } from '@/lib/tenders';
 import { tenderStatusLabel } from '@/lib/tender-statuses';
 import { loadPdfLogo, type PdfLogo } from '@/lib/pdf-logo';
@@ -343,6 +343,7 @@ export default function TenderReportPicker({
 }) {
   const [busy, setBusy] = useState(false);
   const [staffId, setStaffId] = useState('');
+  const [offset, setOffset] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string; name: string } | null>(null);
   const native = useIsNativeShell();
 
@@ -365,7 +366,7 @@ export default function TenderReportPicker({
       const res = await fetch('/api/tenders/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ period, staffId: showAll ? staffId : undefined }),
+        body: JSON.stringify({ period, staffId: showAll ? staffId : undefined, offset }),
       });
       if (!res.ok) {
         alert('Could not build the report. Please try again.');
@@ -408,6 +409,35 @@ export default function TenderReportPicker({
             </select>
           </div>
         )}
+
+        {/* Period offset stepper */}
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setOffset((o) => Math.max(-12, o - 1))}
+            disabled={busy || offset <= -12}
+            className="rounded-lg p-2 text-charcoal-muted transition-colors hover:bg-navy-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-navy-300 dark:hover:bg-navy-800"
+            aria-label="Previous period"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <span className="min-w-[8rem] text-center text-sm font-bold text-navy-900 dark:text-white">
+            {offset === 0
+              ? 'Current period'
+              : offset === -1
+                ? 'Previous period'
+                : `${Math.abs(offset)} periods ago`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setOffset((o) => Math.min(0, o + 1))}
+            disabled={busy || offset >= 0}
+            className="rounded-lg p-2 text-charcoal-muted transition-colors hover:bg-navy-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-navy-300 dark:hover:bg-navy-800"
+            aria-label="Next period"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
 
         <div className={`grid grid-cols-2 gap-4 ${showAll ? 'sm:grid-cols-4' : ''}`}>
           <button

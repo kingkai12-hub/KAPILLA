@@ -95,6 +95,55 @@ export function periodStart(period: ReportPeriod): Date | null {
   }
 }
 
+/**
+ * Returns `{ from, to }` for a given period and offset.
+ * Offset 0 = current period, -1 = previous, -2 = two periods ago, etc.
+ * For previous periods `to` is the end of that period (not "now").
+ */
+export function periodRange(
+  period: ReportPeriod,
+  offset: number = 0
+): { from: Date | null; to: Date } {
+  const now = new Date();
+  if (period === 'all') return { from: null, to: now };
+
+  const currentStart = periodStart(period);
+  if (!currentStart) return { from: null, to: now };
+
+  const from = new Date(currentStart);
+  let to = new Date(now);
+
+  if (offset < 0) {
+    switch (period) {
+      case 'day':
+        from.setDate(from.getDate() + offset);
+        to = new Date(from);
+        to.setDate(to.getDate() + 1);
+        break;
+      case 'week':
+        from.setDate(from.getDate() + offset * 7);
+        to = new Date(from);
+        to.setDate(to.getDate() + 7);
+        break;
+      case 'month':
+        from.setMonth(from.getMonth() + offset);
+        to = new Date(from.getFullYear(), from.getMonth() + 1, 0, 23, 59, 59, 999);
+        break;
+      case 'quarter': {
+        from.setMonth(from.getMonth() + offset * 3);
+        to = new Date(from.getFullYear(), from.getMonth() + 3, 0, 23, 59, 59, 999);
+        break;
+      }
+      case 'year':
+        from.setFullYear(from.getFullYear() + offset);
+        to = new Date(from.getFullYear(), 11, 31, 23, 59, 59, 999);
+        break;
+    }
+  }
+
+  return { from, to };
+}
+
 export interface CargoRow {
   waybillNumber: string;
   status: string;

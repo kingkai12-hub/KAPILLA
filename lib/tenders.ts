@@ -7,7 +7,7 @@
 
 import { cookies } from 'next/headers';
 import { db } from './db';
-import { periodStart, periodLabel, parsePeriod, type ReportPeriod } from './reports';
+import { periodStart, periodRange, periodLabel, parsePeriod, type ReportPeriod } from './reports';
 import { isTenderStatus, tenderStatusLabel } from './tender-statuses';
 
 export { TENDER_STATUSES, tenderStatusLabel } from './tender-statuses';
@@ -445,6 +445,8 @@ export interface TenderReportOptions {
   preparedBy?: string | null;
   /** Scope the report to one staff member's own tenders. */
   createdById?: string;
+  /** Negative offset to look back: -1 = previous period, -2 = two ago, etc. */
+  offset?: number;
 }
 
 export async function buildTenderReport(options: TenderReportOptions = {}): Promise<TenderReport> {
@@ -454,9 +456,21 @@ export async function buildTenderReport(options: TenderReportOptions = {}): Prom
   const isCustom = Boolean(customFrom || customTo);
 
   const period: ReportPeriod | 'custom' = isCustom ? 'custom' : parsePeriod(options.period);
+  const offset = options.offset ?? 0;
 
-  const from = isCustom ? customFrom : periodStart(period as ReportPeriod);
-  const to = customTo ?? now;
+  let from: Date | null;
+  let to: Date;
+  if (isCustom) {
+    from = customFrom;
+    to = customTo ?? now;
+  } else if (offset !== 0) {
+    const range = periodRange(period as ReportPeriod, offset);
+    from = range.from;
+    to = range.to;
+  } else {
+    from = periodStart(period as ReportPeriod);
+    to = now;
+  }
 
   const label = isCustom
     ? `${(from ?? new Date(0)).toLocaleDateString()} → ${to.toLocaleDateString()}`
