@@ -20,6 +20,8 @@ const COMPANY_CONTACTS = [
 const PERIOD_WORD: Record<string, string> = {
   week: 'Weekly',
   month: 'Monthly',
+  quarter: 'Quarterly',
+  year: 'Annual',
 };
 
 const INDIGO: [number, number, number] = [79, 70, 229];
@@ -213,7 +215,14 @@ async function generatePdf(
   const infoY = bandY + bandH + 6;
   const cellH = 19;
   const half = contentW / 2;
-  const rangeLabel = report.period === 'month' ? 'Reporting Month' : 'Reporting Week';
+  const rangeLabel =
+    report.period === 'month'
+      ? 'Reporting Month'
+      : report.period === 'quarter'
+        ? 'Reporting Quarter'
+        : report.period === 'year'
+          ? 'Reporting Year'
+          : 'Reporting Week';
   infoCell(d, margin, infoY, half, cellH, 'Company Name', COMPANY_NAME);
   infoCell(d, margin + half, infoY, half, cellH, rangeLabel, reportingRange);
   infoCell(d, margin, infoY + cellH, half, cellH, 'Prepared By', report.preparedBy || '—');
@@ -350,7 +359,7 @@ export default function TenderReportPicker({
     downloadUrl(preview.url, preview.name);
   }
 
-  async function generate(period: 'week' | 'month') {
+  async function generate(period: 'week' | 'month' | 'quarter' | 'year') {
     setBusy(true);
     try {
       const res = await fetch('/api/tenders/report', {
@@ -400,7 +409,7 @@ export default function TenderReportPicker({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${showAll ? 'sm:grid-cols-4' : ''}`}>
           <button
             type="button"
             onClick={() => generate('week')}
@@ -426,6 +435,38 @@ export default function TenderReportPicker({
             <span className="text-sm font-bold text-navy-900 dark:text-white">Monthly Report</span>
             <span className="text-xs text-charcoal-muted dark:text-navy-300">Current month</span>
           </button>
+
+          {showAll && (
+            <button
+              type="button"
+              onClick={() => generate('quarter')}
+              disabled={busy}
+              className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
+            >
+              <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
+                <CalendarRange className="h-6 w-6 text-white" />
+              </span>
+              <span className="text-sm font-bold text-navy-900 dark:text-white">Quarterly</span>
+              <span className="text-xs text-charcoal-muted dark:text-navy-300">
+                Current quarter
+              </span>
+            </button>
+          )}
+
+          {showAll && (
+            <button
+              type="button"
+              onClick={() => generate('year')}
+              disabled={busy}
+              className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
+            >
+              <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
+                <CalendarDays className="h-6 w-6 text-white" />
+              </span>
+              <span className="text-sm font-bold text-navy-900 dark:text-white">Annual</span>
+              <span className="text-xs text-charcoal-muted dark:text-navy-300">Current year</span>
+            </button>
+          )}
         </div>
 
         {busy && (

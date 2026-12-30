@@ -24,7 +24,14 @@ export async function POST(req: Request) {
       staffId?: string;
     };
 
-    const validPeriod = period === 'month' ? 'month' : 'week';
+    const validPeriod =
+      period === 'month'
+        ? 'month'
+        : period === 'quarter'
+          ? 'quarter'
+          : period === 'year'
+            ? 'year'
+            : 'week';
     const showAll = canViewAllTenders(user);
 
     let scopeUserId: string | undefined;
