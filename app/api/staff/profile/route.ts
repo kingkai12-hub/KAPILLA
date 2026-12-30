@@ -72,6 +72,7 @@ export async function GET(req: Request) {
         isDisabled: true,
         canViewReports: true,
         canViewInvoices: true,
+        canManageTenders: true,
         lastActive: true,
         createdAt: true,
         updatedAt: true,
