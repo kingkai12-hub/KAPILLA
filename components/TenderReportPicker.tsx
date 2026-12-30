@@ -275,7 +275,7 @@ async function generatePdf(
     head: [
       [
         'S/N',
-        'Tender No. / Reference',
+        'Application Type',
         'Procuring Entity',
         'Tender Description',
         'Source / Portal',

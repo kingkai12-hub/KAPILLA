@@ -6,6 +6,21 @@ import { Loader2, Save, Trash2 } from 'lucide-react';
 import { TENDER_STATUSES } from '@/lib/tender-statuses';
 import type { TenderRow } from '@/lib/tenders';
 
+const APPLICATION_TYPES = [
+  'Bid',
+  'Prequalification',
+  'Expression of Interest',
+  'Invitation to Tender',
+  'Request for Proposal (RFP)',
+  'Request for Quotation (RFQ)',
+  'Tender with Quotation',
+  'Direct Contract',
+  'Framework Agreement',
+  'Shopping',
+] as const;
+
+const SOURCE_OPTIONS = ['Nest', 'TANePS', 'Private', 'Manual'] as const;
+
 function toInputDate(value: string | null | undefined): string {
   if (!value) return '';
   return value.slice(0, 10);
@@ -117,15 +132,21 @@ export default function TenderForm({ tender }: { tender?: TenderRow }) {
 
           <div>
             <label className={labelClass} htmlFor="referenceNo">
-              Tender no. / reference
+              Application type
             </label>
-            <input
+            <select
               id="referenceNo"
               className={inputClass}
               value={form.referenceNo}
               onChange={(e) => update('referenceNo', e.target.value)}
-              placeholder="e.g. S.3275/2026/2027/G/05"
-            />
+            >
+              <option value="">Select type…</option>
+              {APPLICATION_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -141,9 +162,9 @@ export default function TenderForm({ tender }: { tender?: TenderRow }) {
               placeholder="e.g. Nest, TANePS, Manual"
             />
             <datalist id="tender-source-options">
-              <option value="Nest" />
-              <option value="TANePS" />
-              <option value="Manual" />
+              {SOURCE_OPTIONS.map((s) => (
+                <option key={s} value={s} />
+              ))}
             </datalist>
           </div>
 
