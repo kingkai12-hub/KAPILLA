@@ -453,14 +453,16 @@ export async function buildTenderReport(options: TenderReportOptions = {}): Prom
   const now = new Date();
   const customFrom = parseDate(options.from);
   const customTo = parseDate(options.to);
-  const isCustom = Boolean(customFrom || customTo);
+  const hasCustomDates = Boolean(customFrom || customTo);
 
-  const period: ReportPeriod | 'custom' = isCustom ? 'custom' : parsePeriod(options.period);
+  const parsedPeriod = parsePeriod(options.period);
+  const period: ReportPeriod | 'custom' =
+    hasCustomDates && parsedPeriod === 'all' ? 'custom' : parsedPeriod;
   const offset = options.offset ?? 0;
 
   let from: Date | null;
   let to: Date;
-  if (isCustom) {
+  if (hasCustomDates) {
     from = customFrom;
     to = customTo ?? now;
   } else if (offset !== 0) {
@@ -472,16 +474,17 @@ export async function buildTenderReport(options: TenderReportOptions = {}): Prom
     to = now;
   }
 
-  const label = isCustom
-    ? `${(from ?? new Date(0)).toLocaleDateString()} → ${to.toLocaleDateString()}`
-    : periodLabel(period as ReportPeriod);
+  const label =
+    period !== 'custom'
+      ? periodLabel(period as ReportPeriod)
+      : `${(from ?? new Date(0)).toLocaleDateString()} → ${to.toLocaleDateString()}`;
 
   const rows = await listTenders({
     categoryId: options.categoryId,
     status: options.status,
     createdById: options.createdById,
     from: from ? from.toISOString() : undefined,
-    to: isCustom && customTo ? customTo.toISOString() : undefined,
+    to: hasCustomDates && customTo ? customTo.toISOString() : undefined,
   });
 
   // A preset period already filters by `from`; apply the upper bound here so the

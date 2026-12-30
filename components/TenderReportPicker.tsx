@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarRange, CalendarDays, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarRange, CalendarDays, Loader2, FileDown } from 'lucide-react';
 import type { TenderReport } from '@/lib/tenders';
 import { tenderStatusLabel } from '@/lib/tender-statuses';
 import { loadPdfLogo, type PdfLogo } from '@/lib/pdf-logo';
@@ -334,6 +334,35 @@ function downloadUrl(url: string, name: string) {
   document.body.removeChild(a);
 }
 
+type ReportType = 'week' | 'month' | 'quarter' | 'year';
+
+const REPORT_TYPES: { key: ReportType; label: string; adminOnly?: boolean }[] = [
+  { key: 'week', label: 'Weekly' },
+  { key: 'month', label: 'Monthly' },
+  { key: 'quarter', label: 'Quarterly', adminOnly: true },
+  { key: 'year', label: 'Annual', adminOnly: true },
+];
+
+function currentYear(): number {
+  return new Date().getFullYear();
+}
+
+function defaultPeriodValue(type: ReportType): string {
+  const now = new Date();
+  switch (type) {
+    case 'week':
+      return '';
+    case 'month':
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    case 'quarter': {
+      const q = Math.floor(now.getMonth() / 3) + 1;
+      return `${now.getFullYear()}-Q${q}`;
+    }
+    case 'year':
+      return String(now.getFullYear());
+  }
+}
+
 export default function TenderReportPicker({
   owners,
   showAll,
@@ -341,9 +370,11 @@ export default function TenderReportPicker({
   owners: Owner[];
   showAll: boolean;
 }) {
+  const visibleTypes = REPORT_TYPES.filter((t) => !t.adminOnly || showAll);
+  const [reportType, setReportType] = useState<ReportType>(visibleTypes[0].key);
+  const [periodValue, setPeriodValue] = useState(defaultPeriodValue(visibleTypes[0].key));
   const [busy, setBusy] = useState(false);
   const [staffId, setStaffId] = useState('');
-  const [offset, setOffset] = useState(0);
   const [preview, setPreview] = useState<{ blob: Blob; url: string; name: string } | null>(null);
   const native = useIsNativeShell();
 
@@ -360,13 +391,22 @@ export default function TenderReportPicker({
     downloadUrl(preview.url, preview.name);
   }
 
-  async function generate(period: 'week' | 'month' | 'quarter' | 'year') {
+  function handleTypeChange(type: ReportType) {
+    setReportType(type);
+    setPeriodValue(defaultPeriodValue(type));
+  }
+
+  async function generate() {
     setBusy(true);
     try {
       const res = await fetch('/api/tenders/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ period, staffId: showAll ? staffId : undefined, offset }),
+        body: JSON.stringify({
+          period: reportType,
+          periodValue,
+          staffId: showAll ? staffId : undefined,
+        }),
       });
       if (!res.ok) {
         alert('Could not build the report. Please try again.');
@@ -383,22 +423,27 @@ export default function TenderReportPicker({
     }
   }
 
+  const inputClass =
+    'glass-input w-full rounded-xl px-3 py-2.5 text-sm text-navy-900 outline-none focus:border-navy-500 dark:text-white';
+  const labelClass =
+    'mb-1.5 block text-xs font-bold uppercase tracking-wide text-charcoal-muted dark:text-navy-300';
+
+  const years: number[] = [];
+  for (let y = currentYear(); y >= currentYear() - 5; y -= 1) years.push(y);
+
   return (
     <>
-      <div className="mx-auto max-w-md space-y-6">
+      <div className="mx-auto max-w-md space-y-5">
         {showAll && (
           <div>
-            <label
-              htmlFor="staff"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-charcoal-muted dark:text-navy-300"
-            >
+            <label htmlFor="staff" className={labelClass}>
               Staff member
             </label>
             <select
               id="staff"
               value={staffId}
               onChange={(e) => setStaffId(e.target.value)}
-              className="glass-input w-full rounded-xl px-3 py-2.5 text-sm text-navy-900 outline-none focus:border-navy-500 dark:text-white"
+              className={inputClass}
             >
               <option value="">All staff (combined)</option>
               {owners.map((owner) => (
@@ -410,101 +455,109 @@ export default function TenderReportPicker({
           </div>
         )}
 
-        {/* Period offset stepper */}
-        <div className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setOffset((o) => Math.max(-12, o - 1))}
-            disabled={busy || offset <= -12}
-            className="rounded-lg p-2 text-charcoal-muted transition-colors hover:bg-navy-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-navy-300 dark:hover:bg-navy-800"
-            aria-label="Previous period"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <span className="min-w-[8rem] text-center text-sm font-bold text-navy-900 dark:text-white">
-            {offset === 0
-              ? 'Current period'
-              : offset === -1
-                ? 'Previous period'
-                : `${Math.abs(offset)} periods ago`}
-          </span>
-          <button
-            type="button"
-            onClick={() => setOffset((o) => Math.min(0, o + 1))}
-            disabled={busy || offset >= 0}
-            className="rounded-lg p-2 text-charcoal-muted transition-colors hover:bg-navy-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-navy-300 dark:hover:bg-navy-800"
-            aria-label="Next period"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className={`grid grid-cols-2 gap-4 ${showAll ? 'sm:grid-cols-4' : ''}`}>
-          <button
-            type="button"
-            onClick={() => generate('week')}
-            disabled={busy}
-            className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
-          >
-            <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
-              <CalendarRange className="h-6 w-6 text-white" />
-            </span>
-            <span className="text-sm font-bold text-navy-900 dark:text-white">Weekly Report</span>
-            <span className="text-xs text-charcoal-muted dark:text-navy-300">Current week</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => generate('month')}
-            disabled={busy}
-            className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
-          >
-            <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
-              <CalendarDays className="h-6 w-6 text-white" />
-            </span>
-            <span className="text-sm font-bold text-navy-900 dark:text-white">Monthly Report</span>
-            <span className="text-xs text-charcoal-muted dark:text-navy-300">Current month</span>
-          </button>
-
-          {showAll && (
-            <button
-              type="button"
-              onClick={() => generate('quarter')}
-              disabled={busy}
-              className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
-            >
-              <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
-                <CalendarRange className="h-6 w-6 text-white" />
-              </span>
-              <span className="text-sm font-bold text-navy-900 dark:text-white">Quarterly</span>
-              <span className="text-xs text-charcoal-muted dark:text-navy-300">
-                Current quarter
-              </span>
-            </button>
-          )}
-
-          {showAll && (
-            <button
-              type="button"
-              onClick={() => generate('year')}
-              disabled={busy}
-              className="group flex flex-col items-center gap-3 rounded-2xl border border-navy-200 bg-white p-6 shadow-soft transition-all hover:border-indigo-400 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 dark:border-navy-800 dark:bg-navy-900"
-            >
-              <span className="rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 p-3 shadow-soft">
-                <CalendarDays className="h-6 w-6 text-white" />
-              </span>
-              <span className="text-sm font-bold text-navy-900 dark:text-white">Annual</span>
-              <span className="text-xs text-charcoal-muted dark:text-navy-300">Current year</span>
-            </button>
-          )}
-        </div>
-
-        {busy && (
-          <div className="flex items-center justify-center gap-2 text-sm text-charcoal-muted dark:text-navy-300">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Generating PDF…
+        <div>
+          <label className={labelClass}>Report type</label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {visibleTypes.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => handleTypeChange(t.key)}
+                className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 text-sm font-bold transition-all ${
+                  reportType === t.key
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/10 dark:text-indigo-300'
+                    : 'border-navy-200 bg-white text-navy-700 hover:border-indigo-300 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-200'
+                }`}
+              >
+                {t.key === 'week' || t.key === 'quarter' ? (
+                  <CalendarRange className="h-4 w-4" />
+                ) : (
+                  <CalendarDays className="h-4 w-4" />
+                )}
+                {t.label}
+              </button>
+            ))}
           </div>
-        )}
+        </div>
+
+        <div>
+          <label className={labelClass}>Select period</label>
+          {reportType === 'week' && (
+            <input
+              type="week"
+              value={periodValue}
+              onChange={(e) => setPeriodValue(e.target.value)}
+              className={inputClass}
+            />
+          )}
+          {reportType === 'month' && (
+            <input
+              type="month"
+              value={periodValue}
+              onChange={(e) => setPeriodValue(e.target.value)}
+              className={inputClass}
+            />
+          )}
+          {reportType === 'quarter' && (
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={periodValue.split('-Q')[1] ?? '1'}
+                onChange={(e) => setPeriodValue(`${periodValue.split('-')[0]}-Q${e.target.value}`)}
+                className={inputClass}
+              >
+                <option value="1">Q1 (Jan–Mar)</option>
+                <option value="2">Q2 (Apr–Jun)</option>
+                <option value="3">Q3 (Jul–Sep)</option>
+                <option value="4">Q4 (Oct–Dec)</option>
+              </select>
+              <select
+                value={periodValue.split('-')[0] ?? String(currentYear())}
+                onChange={(e) =>
+                  setPeriodValue(`${e.target.value}-Q${periodValue.split('-Q')[1] ?? '1'}`)
+                }
+                className={inputClass}
+              >
+                {years.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {reportType === 'year' && (
+            <select
+              value={periodValue}
+              onChange={(e) => setPeriodValue(e.target.value)}
+              className={inputClass}
+            >
+              {years.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy || !periodValue}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Generating PDF…
+            </>
+          ) : (
+            <>
+              <FileDown className="h-4 w-4" />
+              Generate PDF
+            </>
+          )}
+        </button>
       </div>
 
       <PdfPreviewModal
